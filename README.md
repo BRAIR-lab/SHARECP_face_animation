@@ -1,4 +1,4 @@
-# Robot Eyes
+# SHARE-CP Face Animation
 
 Expressive, procedurally animated robot eyes for a robot's face screen
 (16:9 HD, 1280×720). White eyes on a black background, large and soft — a look
