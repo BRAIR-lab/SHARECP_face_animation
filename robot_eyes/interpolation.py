@@ -21,6 +21,7 @@ def lerp(a: float, b: float, t: float) -> float:
 
 
 def clamp(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
+    """Constrain ``value`` to ``[lo, hi]`` (0..1 by default)."""
     return max(lo, min(hi, value))
 
 
@@ -32,15 +33,8 @@ def ease_in_out_cubic(t: float) -> float:
     return 1.0 - pow(-2.0 * t + 2.0, 3) / 2.0
 
 
-def ease_out_back(t: float, overshoot: float = 1.70158) -> float:
-    """Easing that slightly overshoots then settles -- nice for a lively pop."""
-    t = clamp(t)
-    c1 = overshoot
-    c3 = c1 + 1.0
-    return 1.0 + c3 * pow(t - 1.0, 3) + c1 * pow(t - 1.0, 2)
-
-
 def smoothstep(t: float) -> float:
+    """Gentler S-curve, used to glide between reaction waypoints."""
     t = clamp(t)
     return t * t * (3.0 - 2.0 * t)
 

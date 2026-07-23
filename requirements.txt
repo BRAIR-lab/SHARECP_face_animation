@@ -1,2 +1,8 @@
+# Rendering, sound and input. The only hard requirement.
 pygame>=2.5
+
+# Face tracking only (robot_eyes.vision). Imported lazily, so the eyes still
+# run without it -- drop this line if you never use the webcam.
+# 'headless' = no GUI extras, lighter; pinned to 4.x, where the Haar cascade
+# API used here is stable (5.0 moved parts of it).
 opencv-python-headless>=4.8,<5

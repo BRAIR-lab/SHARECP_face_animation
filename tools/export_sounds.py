@@ -21,6 +21,7 @@ SAMPLE_RATE = 44100
 
 
 def write_wav(path: str, pcm: bytes) -> None:
+    """Write raw 16-bit mono PCM out as a .wav file."""
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)          # 16-bit
@@ -29,6 +30,7 @@ def write_wav(path: str, pcm: bytes) -> None:
 
 
 def main() -> None:
+    """Synthesise every emotion in every pack and write them to disk."""
     out_dir = sys.argv[1] if len(sys.argv) > 1 else "sounds_preview"
     for pack, spec in _PACKS.items():
         render = spec["render"]

@@ -48,16 +48,18 @@ class _Blinker:
         self._blinks_left = 0
 
     def _schedule(self, energy: float) -> float:
-        # Higher energy -> blink a little more often.
+        """Seconds until the next spontaneous blink (more energy = more often)."""
         base = self._rng.uniform(2.5, 6.0)
         return base * (1.0 - 0.35 * energy)
 
     def force(self, double: bool = False) -> None:
+        """Blink right now, e.g. because the expression just changed."""
         self._active = True
         self._phase = 0.0
         self._blinks_left = 1 if not double else 2
 
     def update(self, dt: float, energy: float) -> float:
+        """Advance the blink clock; returns 0 (open) .. 1 (shut)."""
         if not self._active:
             self._time_to_next -= dt
             if self._time_to_next <= 0.0:
@@ -109,9 +111,11 @@ class _Gaze:
 
     @property
     def mode(self) -> str:
+        """``"idle"``, ``"follow"`` or ``"search"``."""
         return self._mode
 
     def set_target(self, x: float, y: float) -> None:
+        """Follow an external point (px from centre), e.g. a detected face."""
         self._external = (x, y)
         self._mode = "follow"
 
@@ -130,6 +134,7 @@ class _Gaze:
             self._time_to_next = 0.0        # pick a scan target at once
 
     def _pick_target(self, energy: float) -> None:
+        """Choose where to look next, and how long to dwell there."""
         if self._mode == "search":
             # Wide, deliberate scan with clear pauses on each side.
             self._tx = self._rng.choice(self._SEARCH_X) + self._rng.uniform(-8, 8)
@@ -149,6 +154,7 @@ class _Gaze:
         self._time_to_next = self._rng.uniform(0.7, 2.6) * (1.2 - 0.6 * energy)
 
     def update(self, dt: float, energy: float) -> tuple[float, float]:
+        """Advance the gaze and return its ``(x, y)`` offset in pixels."""
         if self._mode == "follow" and self._external is not None:
             # Follow the external target with a small, lively jitter on top.
             self._jitter_t += dt
@@ -198,9 +204,11 @@ class AlivenessEngine:
 
     @property
     def gaze_mode(self) -> str:
+        """What the gaze is doing: ``"idle"``, ``"follow"`` or ``"search"``."""
         return self._gaze.mode
 
     def update(self, dt: float, energy: float) -> AliveOffsets:
+        """Advance every idle behaviour and return this frame's offsets."""
         energy = clamp(energy)
         blink = self._blinker.update(dt, energy)
         gx, gy = self._gaze.update(dt, energy)

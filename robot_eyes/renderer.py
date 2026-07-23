@@ -129,6 +129,12 @@ def _draw_silhouette(surface, cx, cy, eye, side, blink, scale, fill, cut):
 # --- One eye -----------------------------------------------------------------
 def _draw_eye(surface, cx, cy, eye: EyeParams, side, blink, scale, color, bg,
               style, gaze_px, fill_top, fill_bottom, hi_color):
+    """Paint one eye centred on ``(cx, cy)``: fill, then eyelids, then gloss.
+
+    ``side`` is ``"left"`` or ``"right"`` and decides how the semantic
+    inner/outer eyelid values map onto the physical edges. ``blink`` in
+    ``[0, 1]`` squashes the eye towards a slit.
+    """
     w = eye.width * scale
     h = eye.height * scale * (1.0 - config.BLINK_STRENGTH * blink)
     if h < 2.0 or w < 2.0:
@@ -158,6 +164,11 @@ def _draw_eye(surface, cx, cy, eye: EyeParams, side, blink, scale, color, bg,
 
 
 def _fill_gradient(surface, x0, y0, w, h, radius, top, bottom):
+    """Fill the eyeball with a vertical ``top``->``bottom`` gradient.
+
+    The gradient is generated as a tiny 1-pixel-wide column and scaled up (far
+    cheaper than shading row by row), then clipped to the rounded-rect shape.
+    """
     iw, ih = max(1, int(round(w))), max(1, int(round(h)))
     # Build a cheap vertical gradient from a tall 1-px column, then scale up.
     steps = min(ih, 64)
@@ -184,6 +195,13 @@ def _fill_gradient(surface, x0, y0, w, h, radius, top, bottom):
 
 def _draw_highlights(surface, x0, y0, w, h, radius, eye, side, style,
                      gaze_px, scale, hi_color):
+    """Paint the glossy catchlights, clipped to the visible eyeball.
+
+    They are drawn onto their own layer and multiplied by a mask of the eye's
+    real shape (rounded rect minus the eyelids). Without that clipping the
+    circles would spill onto the black background or over a closed lid --
+    especially when the eye is a thin slit mid-blink.
+    """
     iw, ih = max(1, int(round(w))), max(1, int(round(h)))
 
     # Draw the catchlights onto their own layer (coords relative to the eye box).
@@ -213,6 +231,13 @@ def _draw_highlights(surface, x0, y0, w, h, radius, eye, side, style,
 
 # --- Eyelids -----------------------------------------------------------------
 def _curved_edge(x0, w, y_ref, left_cover, right_cover, curve, h, sign):
+    """Sample the inner edge of an eyelid, left to right.
+
+    The edge starts at ``y_ref`` and moves into the eye by ``sign`` (+1 for the
+    top lid, -1 for the bottom). Coverage ramps linearly from ``left_cover`` to
+    ``right_cover`` -- that tilt is what makes an eye look angry or tired --
+    while ``curve`` bows the edge, peaking in the middle (the happy crescent).
+    """
     pts = []
     for i in range(_LID_SAMPLES + 1):
         t = i / _LID_SAMPLES
@@ -225,6 +250,7 @@ def _curved_edge(x0, w, y_ref, left_cover, right_cover, curve, h, sign):
 
 
 def _draw_upper_lid(surface, x0, y0, w, h, left_cover, right_cover, curve, bg):
+    """Mask the top of the eye down to the lid edge, in colour ``bg``."""
     if left_cover <= 0.0 and right_cover <= 0.0 and curve <= 0.0:
         return
     edge = _curved_edge(x0, w, y0, left_cover, right_cover, curve, h, sign=+1)
@@ -233,6 +259,7 @@ def _draw_upper_lid(surface, x0, y0, w, h, left_cover, right_cover, curve, bg):
 
 
 def _draw_lower_lid(surface, x0, y0, w, h, left_cover, right_cover, curve, bg):
+    """Mask the bottom of the eye up to the lid edge, in colour ``bg``."""
     if left_cover <= 0.0 and right_cover <= 0.0 and curve <= 0.0:
         return
     y_bottom = y0 + h

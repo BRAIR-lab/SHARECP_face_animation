@@ -1,18 +1,23 @@
-"""robot_eyes -- procedurally animated, emotionally expressive robot eyes.
+"""Procedurally animated, emotionally expressive robot eyes.
 
-Public API::
+    from robot_eyes import RobotEyes
 
-    from robot_eyes import RobotEyes, EMOTIONS
-    from robot_eyes import FaceTracker            # optional (needs OpenCV)
-    from robot_eyes import available_reactions
+    eyes = RobotEyes()
+    eyes.set_emotion("happy")
+    eyes.run()
 
-Feature layers (all composable, all off by default so the base behaviour is
-unchanged):
+Layers, all composable and all optional except the first two:
 
-* emotions with interpolated transitions       -- ``eyes.set_emotion(...)``
-* idle "aliveness" (blink, saccades, breathing) -- always on
-* face following                               -- ``eyes.look_at(nx, ny)``
-* one-shot reactions                           -- ``eyes.play("wink")``
+* **emotions** -- named parameter presets, reached by interpolation
+  (:mod:`robot_eyes.emotions`, :mod:`robot_eyes.interpolation`);
+* **alive layer** -- blink, saccades, breathing, always on
+  (:mod:`robot_eyes.aliveness`);
+* **reactions** -- one-shot animations, ``eyes.play("wink")``
+  (:mod:`robot_eyes.reactions`);
+* **gaze** -- ``eyes.look_at(nx, ny)`` / ``eyes.search()``, optionally driven by
+  a webcam (:mod:`robot_eyes.vision`);
+* **style** -- glow, gradient and catchlights (:mod:`robot_eyes.style`);
+* **audio** -- per-emotion sounds (:mod:`robot_eyes.audio`).
 """
 
 from .audio import AudioEngine
@@ -20,24 +25,21 @@ from .emotions import EMOTIONS, EmotionParams, EyeParams, get_emotion
 from .eyes import RobotEyes
 from .reactions import available_reactions
 from .style import ENHANCED, FLAT, RGB, EmotionPalette, EyeStyle
-from .vision import FaceObservation, FaceTracker, list_cameras, normalize_face
+from .vision import (FaceObservation, FaceTracker, draw_camera_overlay,
+                     list_cameras, normalize_face)
 
 __all__ = [
     "RobotEyes",
-    "EMOTIONS",
-    "EmotionParams",
-    "EyeParams",
-    "get_emotion",
+    # emotions
+    "EMOTIONS", "EmotionParams", "EyeParams", "get_emotion",
+    # reactions
     "available_reactions",
+    # look
+    "EyeStyle", "EmotionPalette", "RGB", "ENHANCED", "FLAT",
+    # camera
+    "FaceTracker", "FaceObservation", "list_cameras", "normalize_face",
+    "draw_camera_overlay",
+    # sound
     "AudioEngine",
-    "EyeStyle",
-    "EmotionPalette",
-    "RGB",
-    "ENHANCED",
-    "FLAT",
-    "FaceTracker",
-    "FaceObservation",
-    "list_cameras",
-    "normalize_face",
 ]
-__version__ = "0.2.0"
+__version__ = "1.0.0"

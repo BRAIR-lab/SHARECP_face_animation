@@ -23,12 +23,14 @@ from robot_eyes.eyes import RobotEyes  # noqa: E402
 
 
 def render_tile(eyes: RobotEyes, w: int, h: int) -> pygame.Surface:
+    """Render one eye state onto a fresh surface of the given size."""
     surf = pygame.Surface((w, h))
     eyes.render(surf)
     return surf
 
 
 def main() -> None:
+    """Render every emotion (plus a mid-transition) into one labelled grid."""
     out = sys.argv[1] if len(sys.argv) > 1 else "preview.png"
     pygame.init()
 

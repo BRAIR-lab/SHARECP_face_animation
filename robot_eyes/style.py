@@ -23,11 +23,19 @@ from .interpolation import clamp, lerp
 
 @dataclass
 class RGB:
+    """A colour whose channels are **floats**, so it can be interpolated.
+
+    Emotion palettes are blended along with the rest of the emotion, which needs
+    fractional channel values; :meth:`tup` converts to the 0..255 integers that
+    pygame expects.
+    """
+
     r: float
     g: float
     b: float
 
     def tup(self) -> tuple[int, int, int]:
+        """Clamp to a plain ``(r, g, b)`` integer tuple for pygame."""
         return (
             int(clamp(self.r, 0, 255)),
             int(clamp(self.g, 0, 255)),
@@ -67,6 +75,13 @@ def neutral_palette() -> EmotionPalette:
 
 @dataclass
 class EyeStyle:
+    """*Global* look: which effects are on, how strong, and how much colour.
+
+    It deliberately holds no per-emotion colours -- those live in the emotion's
+    :class:`EmotionPalette`. This one answers "whether and how much",
+    the palette answers "which colour".
+    """
+
     # --- Emissive glow (bloom halo) ---
     glow: bool = True
     glow_strength: float = 1.0        # global intensity (0..~2)

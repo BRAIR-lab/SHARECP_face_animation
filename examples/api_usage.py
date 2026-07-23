@@ -15,6 +15,7 @@ SEQUENCE = ["neutral", "interested", "happy", "excited", "surprised", "tired", "
 
 
 def main() -> None:
+    """Cycle through a few emotions on a timer, the way a robot would."""
     eyes = RobotEyes(size=(1280, 720))
 
     clock = pygame.time.Clock()

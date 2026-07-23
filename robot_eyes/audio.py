@@ -57,6 +57,7 @@ _VOWELS = {
 
 
 def _v(f0a, f0b, dur, vowel, breath=0.0, rough=0.0):
+    """One sung segment: pitch glide, duration, vowel, breathiness, rasp."""
     return (f0a, f0b, dur, vowel, breath, rough)
 
 
@@ -75,11 +76,13 @@ _VOICE: dict[str, list[tuple]] = {
 }
 
 _FALLBACK = "neutral"
-_VOICE_HARMONICS = 20   # cap harmonics for speed
+_VOICE_HARMONICS = 20     # cap harmonics for speed
+_VOICE_NOISE_SEED = 7     # keeps the breath/roughness noise reproducible
 
 
 # --- shared helpers ----------------------------------------------------------
 def _waveform(kind: str, phase: float) -> float:
+    """One sample of the named oscillator at ``phase`` radians."""
     if kind == "square":
         return 1.0 if math.sin(phase) >= 0.0 else -1.0
     if kind == "triangle":
@@ -109,6 +112,7 @@ def _to_pcm(samples, sample_rate, volume, attack=0.006, release=0.05) -> bytes:
 
 
 def _render_chirp(segments, sample_rate, volume) -> bytes:
+    """Render beep segments, gliding the pitch across each one."""
     samples: list[float] = []
     phase = 0.0
     for f0, f1, dur, kind in segments:
@@ -137,6 +141,15 @@ def _formant_gains(f0_ref, formants, harmonics):
 
 
 def _render_voice(segments, sample_rate, volume) -> bytes:
+    """Render vowel segments by adding formant-weighted harmonics.
+
+    A glottal-style tone (harmonics falling off as 1/h) is boosted near the
+    vowel's formants, which is what gives it a recognisably human timbre;
+    optional breath noise and roughness make it a sigh, a yawn or a growl.
+    """
+    # Fixed seed: the breath/roughness noise is baked into the clip once, and a
+    # stable seed keeps the generated sounds reproducible run to run.
+    rng = random.Random(_VOICE_NOISE_SEED)
     samples: list[float] = []
     phase = 0.0
     for f0a, f0b, dur, vowel, breath, rough in segments:
@@ -155,19 +168,21 @@ def _render_voice(segments, sample_rate, volume) -> bytes:
                 s += gains[h - 1] * math.sin(h * phase)
             if rough > 0.0:   # creaky/growly voice
                 s += rough * 0.5 * math.sin(0.5 * phase)
-                s += rough * 0.15 * (random.random() * 2.0 - 1.0)
+                s += rough * 0.15 * (rng.random() * 2.0 - 1.0)
             if breath > 0.0:  # mix in airy noise
-                s = s * (1.0 - breath) + breath * (random.random() * 2.0 - 1.0)
+                s = s * (1.0 - breath) + breath * (rng.random() * 2.0 - 1.0)
             samples.append(s * 0.9)
     return _to_pcm(samples, sample_rate, volume)
 
 
 def _idle_chirp(segments):
+    """A gentle beep near the emotion's own pitch, for idle moments."""
     f = segments[0][0]
     return [(f, f * 1.03, 0.16, "sine")]
 
 
 def _idle_voice(segments):
+    """A soft closed-mouth hum, for idle moments."""
     f = segments[0][0]
     return [_v(f, f, 0.18, "m", 0.12)]
 
@@ -176,10 +191,6 @@ _PACKS = {
     "chirp": {"sounds": _CHIRPS, "render": _render_chirp, "idle": _idle_chirp},
     "voice": {"sounds": _VOICE, "render": _render_voice, "idle": _idle_voice},
 }
-
-
-def available_packs() -> list[str]:
-    return list(_PACKS)
 
 
 class AudioEngine:
@@ -203,6 +214,7 @@ class AudioEngine:
 
     # -- setup ---------------------------------------------------------------
     def _try_init(self) -> None:
+        """Open the mixer and build the pack; disable ourselves if that fails."""
         try:
             if pygame.mixer.get_init() is None:
                 pygame.mixer.init(frequency=self._sr, size=-16, channels=1)
@@ -214,6 +226,7 @@ class AudioEngine:
             self.enabled = False
 
     def _ensure_pack(self, pack: str) -> dict:
+        """Synthesise a pack the first time it is used, then cache it."""
         if pack not in self._built:
             spec = _PACKS[pack]
             render = spec["render"]
@@ -231,25 +244,30 @@ class AudioEngine:
 
     # -- pack selection ------------------------------------------------------
     def set_pack(self, pack: str) -> None:
+        """Switch to sound pack ``"chirp"`` or ``"voice"``."""
         if pack not in _PACKS or not self.enabled:
             return
         self.pack = pack
         self._ensure_pack(pack)   # build (and cache) on first use
 
     def toggle_pack(self) -> str:
+        """Cycle to the next pack; returns its name."""
         order = list(_PACKS)
         nxt = order[(order.index(self.pack) + 1) % len(order)]
         self.set_pack(nxt)
         return self.pack
 
     def _sounds(self):
+        """The built sounds of the active pack (empty if it failed to build)."""
         return self._built.get(self.pack, {"chirps": {}, "idles": {}})
 
     def _next_idle_delay(self) -> float:
+        """Seconds to wait before the next idle sound."""
         return self._rng.uniform(5.0, 11.0)
 
     # -- playback ------------------------------------------------------------
     def on_emotion(self, name: str) -> None:
+        """Play the sound for an emotion change, and defer the next idle one."""
         if not self.enabled or self.muted:
             return
         chirps = self._sounds()["chirps"]
@@ -259,6 +277,11 @@ class AudioEngine:
         self._idle_timer = self._next_idle_delay()
 
     def update(self, dt: float, name: str, stable: bool) -> None:
+        """Occasionally play a soft idle sound while an emotion is held.
+
+        ``stable`` is False mid-transition, where the change sound already
+        covers the moment.
+        """
         if not self.enabled or self.muted:
             return
         self._idle_timer -= dt
@@ -271,14 +294,13 @@ class AudioEngine:
                     snd.play()
 
     # -- control -------------------------------------------------------------
-    def set_muted(self, muted: bool) -> None:
-        self.muted = muted
-
     def toggle_muted(self) -> bool:
+        """Flip mute; returns the new muted state."""
         self.muted = not self.muted
         return self.muted
 
     def set_volume(self, volume: float) -> None:
+        """Set the master volume (0..1) across every built pack."""
         self.volume = max(0.0, min(1.0, volume))
         for built in self._built.values():
             for snd in built["chirps"].values():
