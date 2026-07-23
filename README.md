@@ -38,12 +38,12 @@ you never use a camera.
 A single entry point; every feature is behind a flag or a key.
 
 ```bash
-python demo.py                       # 1280x720 window
-python demo.py --fullscreen          # the robot's screen
-python demo.py --sample 1            # lighter rendering (Raspberry Pi)
-python demo.py --flat --voice        # plain style, human-like sounds
-python demo.py --face                # follow a face from the webcam
-python demo.py --face --list-cameras # find the camera index, then exit
+python -m sharecp_face_animation.demo                       # 1280x720 window
+python -m sharecp_face_animation.demo --fullscreen          # the robot's screen
+python -m sharecp_face_animation.demo --sample 1            # lighter rendering (Raspberry Pi)
+python -m sharecp_face_animation.demo --flat --voice        # plain style, human-like sounds
+python -m sharecp_face_animation.demo --face                # follow a face from the webcam
+python -m sharecp_face_animation.demo --face --list-cameras # find the camera index, then exit
 ```
 
 | Key | Action |
@@ -62,7 +62,7 @@ On the robot, some other component decides the emotional state and calls
 `set_emotion`:
 
 ```python
-from robot_eyes import RobotEyes
+from sharecp_face_animation import RobotEyes
 
 eyes = RobotEyes(size=(1280, 720))
 eyes.set_emotion("happy")     # smooth transition (0.6 s by default)
@@ -81,7 +81,8 @@ while running:
     pygame.display.flip()
 ```
 
-See [`examples/api_usage.py`](examples/api_usage.py).
+The demo in [`sharecp_face_animation/demo.py`](sharecp_face_animation/demo.py)
+is a fuller worked example.
 
 ### Main API
 
@@ -123,7 +124,7 @@ These are **interpolated parameters**, so a change of mood also **glides in
 colour**.
 
 ```python
-from robot_eyes import RobotEyes, EyeStyle, FLAT
+from sharecp_face_animation import RobotEyes, EyeStyle, FLAT
 
 RobotEyes(style=EyeStyle(color_accent=0.4))   # subtler colour (0 = neutral)
 RobotEyes(style=EyeStyle(glow_strength=1.4))  # stronger glow
@@ -131,13 +132,13 @@ RobotEyes(style=FLAT)                         # no effects (cheapest)
 ```
 
 To recolour a single emotion, edit its `palette` in
-[`robot_eyes/emotions.py`](robot_eyes/emotions.py).
+[`sharecp_face_animation/emotions.py`](sharecp_face_animation/emotions.py).
 
 ## Face tracking (webcam)
 
 ```bash
-python demo.py --face
-python demo.py --face --camera 2 --camera-size 640x480 --backend dshow
+python -m sharecp_face_animation.demo --face
+python -m sharecp_face_animation.demo --face --camera 2 --camera-size 640x480 --backend dshow
 ```
 
 Detection uses OpenCV's built-in Haar cascade (no model to download), on a
@@ -177,13 +178,92 @@ camera (3 channels) — pick that one, not the *Depth* node.
   giggles). It disables itself silently if there is no audio device.
 
 ```bash
-python tools/export_sounds.py    # export every sound as WAV to listen to them
+python tools/generate.py sounds   # export every sound as WAV to listen to them
 ```
+
+## ROS 2 (Jazzy)
+
+The repository doubles as an `ament_python` package, so `python -m sharecp_face_animation.demo` keeps
+working with no ROS installed while `colcon` can build the same tree.
+
+```bash
+cd ~/ros2_ws/src && git clone <this repo>
+cd ~/ros2_ws && rosdep install --from-paths src -y --ignore-src
+colcon build --packages-select sharecp_face_animation
+source install/setup.bash
+ros2 launch sharecp_face_animation eyes.launch.py
+```
+
+The camera driver is **not** started by the launch file — run it separately and
+point the node at its topic, which is the only way that works with a RealSense
+(two processes cannot open the same device):
+
+```bash
+ros2 launch realsense2_camera rs_launch.py enable_color:=true
+ros2 launch sharecp_face_animation eyes.launch.py \
+    image_topic:=/camera/camera/color/image_raw
+```
+
+Check the real topic name with `ros2 topic list` — it moved between
+`realsense2_camera` releases.
+
+### Topics
+
+Everything is relative to the node, `/sharecp_face_animation` by default.
+
+| Direction | Topic | Type | Meaning |
+|-----------|-------|------|---------|
+| sub | `~/set_emotion` | `std_msgs/String` | emotion name, e.g. `happy` |
+| sub | `~/play_reaction` | `std_msgs/String` | reaction name, e.g. `wink` |
+| sub | `~/look_at` | `geometry_msgs/Point` | gaze target, x/y in `[-1, 1]` |
+| sub | `~/blink` | `std_msgs/Empty` | blink once |
+| sub | *image topic* | `sensor_msgs/Image` | frames to detect faces in |
+| pub | `~/current_emotion` | `std_msgs/String` | emotion held right now |
+| pub | `~/gaze_mode` | `std_msgs/String` | `idle` / `follow` / `search` |
+| pub | `~/face_detected` | `std_msgs/Bool` | is someone visible |
+| pub | `~/face_position` | `geometry_msgs/Point` | last detection (z = apparent size) |
+
+```bash
+ros2 topic pub --once /robot_eyes/set_emotion std_msgs/String "data: happy"
+ros2 topic pub --once /robot_eyes/play_reaction std_msgs/String "data: wink"
+ros2 topic echo /robot_eyes/current_emotion
+```
+
+An unknown emotion or reaction name is logged and ignored — a bad message never
+takes the face down.
+
+### Parameters
+
+Live (settable with `ros2 param set`): `emotion`, `style`, `fullscreen`,
+`audio`, `volume`, `sound_pack`, `mirror`, `face_timeout`,
+`search_when_no_face`, `show_camera_preview`, `state_rate`.
+
+Launch-time only (they size the render buffers or the subscriptions, and are
+declared read-only): `width`, `height`, `supersample`, `fps`, `image_topic`,
+`enable_face_tracking`, `detection_width`.
+
+```bash
+ros2 param set /sharecp_face_animation style flat
+ros2 param set /sharecp_face_animation sound_pack voice
+```
+
+### How it is wired
+
+pygame owns the display and must run in the main thread, so `main()` spins the
+rclpy executor on a background thread and renders in the main one. Subscription
+callbacks never touch pygame: they push a command onto a queue that the render
+loop drains, which keeps all drawing single-threaded. Incoming frames are
+detected on their own worker thread, so a slow detection cannot stall the
+executor or drop the frame rate.
+
+Face detection reuses the very same `HaarFaceDetector` as the standalone
+webcam path, and `sensor_msgs/Image` is converted with a few lines of numpy
+rather than `cv_bridge` — one less dependency, and no numpy ABI surprises.
 
 ## Adding an emotion
 
 Add one entry to `EMOTIONS` in
-[`robot_eyes/emotions.py`](robot_eyes/emotions.py) — there is no drawing code
+[`sharecp_face_animation/emotions.py`](sharecp_face_animation/emotions.py) — there is no drawing code
 to touch:
 
 ```python
@@ -196,7 +276,7 @@ to touch:
 ## Layout
 
 ```
-robot_eyes/
+sharecp_face_animation/
   emotions.py       eye parameters + the emotion presets
   interpolation.py  easing and dataclass interpolation
   aliveness.py      blinking, saccades, breathing, gaze
@@ -204,16 +284,19 @@ robot_eyes/
   style.py          glow, gradient, catchlights, palettes (ENHANCED / FLAT)
   renderer.py       the pygame drawing
   audio.py          per-emotion sounds (chirp and voice packs)
-  vision.py         FaceTracker (OpenCV) + camera overlay
+  vision.py         face detector, webcam tracker, camera overlay
   eyes.py           RobotEyes, the public API
   config.py         constants
-demo.py             interactive demo (every feature)
-examples/           minimal library usage
-tools/              emotion preview as PNG, sound export as WAV
+  demo.py           interactive demo (every feature)
+  ros/              ROS 2 node + sensor_msgs/Image conversion
+launch/             ROS 2 launch file
+test/               the ament linters (copyright, flake8, pep257)
+tools/generate.py   regenerate docs/preview.png and the sound WAVs
+package.xml         ament_python manifest; setup.py + setup.cfg do the packaging
 ```
 
 ## Raspberry Pi notes
 
 - `--sample 1` halves the rendering cost; `--flat` drops glow and gradient.
 - Pure Python + pygame (OpenCV only for the webcam), no heavy dependencies.
-- Start fullscreen with `python demo.py --fullscreen`.
+- Start fullscreen with `python -m sharecp_face_animation.demo --fullscreen`.

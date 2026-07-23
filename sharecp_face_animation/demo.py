@@ -1,3 +1,17 @@
+# Copyright 2026 Enrico Donato
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Interactive demo for the robot eyes.
 
     python demo.py                       # 1280x720 window
@@ -28,7 +42,7 @@ import random
 
 import pygame
 
-from robot_eyes import ENHANCED, FLAT, EMOTIONS, RobotEyes
+from sharecp_face_animation import ENHANCED, FLAT, EMOTIONS, RobotEyes
 
 EMOTION_KEYS = dict(zip(
     (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5,
@@ -74,7 +88,7 @@ def parse_args() -> argparse.Namespace:
 
 def start_tracker(args):
     """Return a running FaceTracker, or None if it could not be started."""
-    from robot_eyes.vision import FaceTracker
+    from sharecp_face_animation.vision import FaceTracker
 
     size = None
     if args.camera_size:
@@ -121,7 +135,7 @@ def main() -> None:
     args = parse_args()
 
     if args.list_cameras:
-        from robot_eyes.vision import list_cameras
+        from sharecp_face_animation.vision import list_cameras
         print("Camera indices that open (pick the RGB colour node):")
         for cam in list_cameras(backend=args.backend):
             print(" ", cam)
@@ -166,7 +180,7 @@ def main() -> None:
             eyes.render()
 
             if tracker and state["preview"]:
-                from robot_eyes.vision import draw_camera_overlay
+                from sharecp_face_animation.vision import draw_camera_overlay
                 draw_camera_overlay(eyes.screen, *tracker.get_preview(), font=font)
             if state["hud"]:
                 status = "" if not tracker else (

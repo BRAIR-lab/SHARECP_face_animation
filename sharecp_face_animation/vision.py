@@ -1,10 +1,30 @@
-"""Webcam face tracking, and the on-screen camera preview.
+# Copyright 2026 Enrico Donato
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
-:class:`FaceTracker` detects a face with OpenCV's built-in Haar cascade -- no
-model to download, light enough for a Raspberry Pi -- and reports where it is,
-normalised to ``[-1, 1]``, ready to hand to :meth:`RobotEyes.look_at`.
-Detection runs on a **background thread** over a down-scaled frame, so the
-60 fps rendering never blocks on the camera.
+"""Face detection, webcam capture, and the on-screen camera preview.
+
+Three pieces, deliberately separate so each can be used on its own:
+
+* :class:`HaarFaceDetector` -- given a BGR frame, finds the largest face and
+  reports where it is, normalised to ``[-1, 1]``, ready for
+  :meth:`RobotEyes.look_at`. It does not care where the frame came from, which
+  is what lets the same detection run on a webcam *or* on frames arriving from
+  a ROS ``sensor_msgs/Image`` topic.
+* :class:`FaceTracker` -- opens a camera and runs the detector on a **background
+  thread**, so 60 fps rendering never blocks on the camera.
+* :func:`draw_camera_overlay` -- draws the frame and the detected box as a
+  picture-in-picture; needs only pygame, never OpenCV's GUI build.
 
 OpenCV is imported lazily, so the rest of the library works without it; it ships
 in ``requirements.txt`` and can be dropped if you never use a camera::
@@ -16,9 +36,6 @@ in ``requirements.txt`` and can be dropped if you never use a camera::
     eyes.look_at(face.nx, face.ny) if face else eyes.search()
     ...
     tracker.stop()
-
-:func:`draw_camera_overlay` draws the live frame plus the detected face box as
-a picture-in-picture; it only needs pygame, never OpenCV's GUI build.
 """
 
 from __future__ import annotations
@@ -90,47 +107,40 @@ def list_cameras(max_index: int = 8, backend: str | None = None) -> list[dict]:
     return found
 
 
-class FaceTracker:
-    """Threaded webcam face tracker producing :class:`FaceObservation`."""
+class HaarFaceDetector:
+    """Finds the largest face in a frame, using OpenCV's Haar cascade.
 
-    list_cameras = staticmethod(list_cameras)
+    No model to download and light enough for a Raspberry Pi. Detection runs on
+    a down-scaled copy of the frame (``detection_width``), which is the single
+    biggest cost saver and costs little accuracy at conversational distance.
 
-    def __init__(self, camera_index: int = 0, *, detection_width: int = 320,
-                 mirror: bool = True, scale_factor: float = 1.1,
-                 min_neighbors: int = 6, min_size_frac: float = 0.12,
-                 cascade_path: str | None = None, preview: bool = False,
-                 backend: str | None = None,
-                 capture_size: tuple[int, int] | None = None):
-        self.camera_index = camera_index
+    Call :meth:`load` once before the first :meth:`detect`.
+    """
+
+    def __init__(self, *, detection_width: int = 320, mirror: bool = True,
+                 scale_factor: float = 1.1, min_neighbors: int = 6,
+                 min_size_frac: float = 0.12, cascade_path: str | None = None):
         self.detection_width = detection_width
         self.mirror = mirror
         self.scale_factor = scale_factor
         self.min_neighbors = min_neighbors
         self.min_size_frac = min_size_frac
         self.cascade_path = cascade_path
-        self.preview = preview            # keep frames for draw_camera_overlay
-        self.backend = backend            # None = auto, else dshow/msmf/v4l2
-        self.capture_size = capture_size  # e.g. (640, 480); None = camera default
-
         self._cv2 = None
-        self._cap = None
         self._cascade = None
-        self._thread: threading.Thread | None = None
-        self._lock = threading.Lock()
-        self._latest: FaceObservation | None = None
-        self._preview_rgb = None                       # HxWx3 uint8, RGB
-        self._preview_box: tuple[int, int, int, int] | None = None
-        self._preview_size: tuple[int, int] = (0, 0)
-        self._running = False
 
-    # ---------------------------------------------------------------- lifecycle
-    def start(self) -> None:
-        """Open the camera and start detecting in the background."""
+    @property
+    def loaded(self) -> bool:
+        """Whether :meth:`load` has already run."""
+        return self._cascade is not None
+
+    def load(self) -> None:
+        """Import OpenCV and load the cascade. Raises ``RuntimeError`` if it can't."""
         try:
             import cv2
         except ImportError as exc:                     # pragma: no cover
             raise RuntimeError(
-                "Face tracking needs OpenCV:  pip install -r requirements.txt"
+                "Face detection needs OpenCV:  pip install -r requirements.txt"
             ) from exc
         self._cv2 = cv2
 
@@ -147,6 +157,97 @@ class FaceTracker:
         self._cascade = cascade_cls(path)
         if self._cascade.empty():
             raise RuntimeError(f"Could not load Haar cascade from {path!r}")
+
+    def detect(self, frame_bgr):
+        """Detect in a BGR frame.
+
+        Returns ``(observation, small_bgr, box)`` where ``observation`` is a
+        :class:`FaceObservation` or ``None``, ``small_bgr`` is the down-scaled
+        frame the detection actually ran on, and ``box`` is ``(x, y, w, h)``
+        within that small frame (or ``None``). The last two are what
+        :meth:`preview` needs.
+        """
+        if self._cascade is None:
+            raise RuntimeError("HaarFaceDetector.load() must be called first")
+        cv2 = self._cv2
+        h, w = frame_bgr.shape[:2]
+        small = cv2.resize(frame_bgr, (self.detection_width,
+                                       int(h * self.detection_width / float(w))))
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        sh, sw = gray.shape[:2]
+        min_px = int(self.min_size_frac * sw)
+        faces = self._cascade.detectMultiScale(
+            gray, scaleFactor=self.scale_factor,
+            minNeighbors=self.min_neighbors, minSize=(min_px, min_px))
+        if not len(faces):
+            return None, small, None
+
+        fx, fy, fw, fh = max(faces, key=lambda b: b[2] * b[3])   # the closest one
+        nx, ny = normalize_face(fx + fw / 2.0, fy + fh / 2.0, sw, sh,
+                                mirror=self.mirror)
+        observation = FaceObservation(nx, ny, fw / sw, time.monotonic())
+        return observation, small, (int(fx), int(fy), int(fw), int(fh))
+
+    def preview(self, small_bgr, box):
+        """Turn a detection into ``(rgb_frame, box)`` for the on-screen inset.
+
+        Mirrored to match the gaze direction the person sees, so the inset reads
+        like a mirror.
+        """
+        cv2 = self._cv2
+        rgb = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2RGB)
+        if self.mirror:
+            rgb = cv2.flip(rgb, 1)
+            if box is not None:
+                fx, fy, fw, fh = box
+                box = (small_bgr.shape[1] - (fx + fw), fy, fw, fh)
+        return rgb, box
+
+
+class FaceTracker:
+    """Opens a camera and runs :class:`HaarFaceDetector` on a background thread.
+
+    Use this for a directly-attached webcam. Under ROS 2 prefer the node in
+    :mod:`sharecp_face_animation.ros`, which feeds the same detector from an image topic --
+    two processes cannot open the same camera device.
+    """
+
+    list_cameras = staticmethod(list_cameras)
+
+    def __init__(self, camera_index: int = 0, *, detection_width: int = 320,
+                 mirror: bool = True, scale_factor: float = 1.1,
+                 min_neighbors: int = 6, min_size_frac: float = 0.12,
+                 cascade_path: str | None = None, preview: bool = False,
+                 backend: str | None = None,
+                 capture_size: tuple[int, int] | None = None):
+        self.camera_index = camera_index
+        self.preview = preview            # keep frames for draw_camera_overlay
+        self.backend = backend            # None = auto, else dshow/msmf/v4l2
+        self.capture_size = capture_size  # e.g. (640, 480); None = camera default
+        self.detector = HaarFaceDetector(
+            detection_width=detection_width, mirror=mirror,
+            scale_factor=scale_factor, min_neighbors=min_neighbors,
+            min_size_frac=min_size_frac, cascade_path=cascade_path)
+
+        self._cap = None
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self._latest: FaceObservation | None = None
+        self._preview_rgb = None                       # HxWx3 uint8, RGB
+        self._preview_box: tuple[int, int, int, int] | None = None
+        self._preview_size: tuple[int, int] = (0, 0)
+        self._running = False
+
+    @property
+    def mirror(self) -> bool:
+        """Whether the preview and gaze are mirrored."""
+        return self.detector.mirror
+
+    # ---------------------------------------------------------------- lifecycle
+    def start(self) -> None:
+        """Open the camera and start detecting in the background."""
+        self.detector.load()
+        cv2 = self.detector._cv2
 
         self._cap = _open_capture(cv2, self.camera_index, self.backend)
         if not self._cap.isOpened():
@@ -183,7 +284,7 @@ class FaceTracker:
 
     # ------------------------------------------------------------------ reading
     def latest(self, max_age: float = 0.6) -> FaceObservation | None:
-        """The most recent detection, or ``None`` if it is stale or missing.
+        """Return the most recent detection, or ``None`` if stale or missing.
 
         ``max_age`` keeps a detection valid for a moment after the last sighting
         so brief dropouts don't make the eyes twitch.
@@ -205,46 +306,24 @@ class FaceTracker:
 
     # ------------------------------------------------------------------- worker
     def _loop(self) -> None:
-        """Worker thread: grab, downscale, detect, publish. Never touches pygame."""
-        cv2 = self._cv2
+        """Worker thread: grab, detect, publish. Never touches pygame."""
         while self._running:
             ok, frame = self._cap.read()
             if not ok:
                 time.sleep(0.02)
                 continue
 
-            h, w = frame.shape[:2]
-            small = cv2.resize(frame, (self.detection_width,
-                                       int(h * self.detection_width / float(w))))
-            gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-            sh, sw = gray.shape[:2]
-            min_px = int(self.min_size_frac * sw)
-            faces = self._cascade.detectMultiScale(
-                gray, scaleFactor=self.scale_factor,
-                minNeighbors=self.min_neighbors, minSize=(min_px, min_px))
-
-            box = None
-            if len(faces):
-                fx, fy, fw, fh = max(faces, key=lambda b: b[2] * b[3])  # closest
-                box = (int(fx), int(fy), int(fw), int(fh))
-                nx, ny = normalize_face(fx + fw / 2.0, fy + fh / 2.0, sw, sh,
-                                        mirror=self.mirror)
+            observation, small, box = self.detector.detect(frame)
+            if observation is not None:
                 with self._lock:
-                    self._latest = FaceObservation(nx, ny, fw / sw, time.monotonic())
+                    self._latest = observation
 
             if self.preview:
-                # Mirror the preview (and the box) to match the gaze direction
-                # the person sees, so the inset reads like a mirror.
-                rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
-                if self.mirror:
-                    rgb = cv2.flip(rgb, 1)
-                    if box is not None:
-                        fx, fy, fw, fh = box
-                        box = (sw - (fx + fw), fy, fw, fh)
+                rgb, pbox = self.detector.preview(small, box)
                 with self._lock:
                     self._preview_rgb = rgb.copy()
-                    self._preview_box = box
-                    self._preview_size = (sw, sh)
+                    self._preview_box = pbox
+                    self._preview_size = (small.shape[1], small.shape[0])
 
             time.sleep(0.005)   # detection already paces this loop
 

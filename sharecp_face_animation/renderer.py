@@ -1,8 +1,22 @@
+# Copyright 2026 Enrico Donato
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Pygame rendering of the eyes from resolved parameters.
 
-Given a fully-resolved :class:`~robot_eyes.emotions.EmotionParams` (base emotion
+Given a fully-resolved :class:`~sharecp_face_animation.emotions.EmotionParams` (base emotion
 already blended with the alive-layer offsets, palette included) plus per-eye
-blink and a visual :class:`~robot_eyes.style.EyeStyle`, it draws the two eyes.
+blink and a visual :class:`~sharecp_face_animation.style.EyeStyle`, it draws the two eyes.
 Sizes scale from the reference resolution to the target surface, so drawing onto
 a larger supersampled surface yields anti-aliased curves for free.
 

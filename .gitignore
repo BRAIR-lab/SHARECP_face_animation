@@ -8,3 +8,9 @@ venv/
 *.log
 sounds_preview/
 .claude/
+.pytest_cache/
+
+# colcon / ament build artefacts
+build/
+install/
+log/

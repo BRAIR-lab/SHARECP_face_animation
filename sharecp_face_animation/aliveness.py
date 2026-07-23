@@ -1,3 +1,17 @@
+# Copyright 2026 Enrico Donato
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """The "alive" layer: idle micro-behaviours applied on top of any emotion.
 
 Even when the robot holds a single emotion, real eyes are never perfectly
@@ -84,7 +98,7 @@ class _Blinker:
 
 
 class _Gaze:
-    """Gaze offset with three modes:
+    """Gaze offset, in one of three modes.
 
     * ``idle``   -- small random saccades (the default liveliness);
     * ``follow`` -- track an external point (e.g. a detected face) with a little
@@ -204,7 +218,7 @@ class AlivenessEngine:
 
     @property
     def gaze_mode(self) -> str:
-        """What the gaze is doing: ``"idle"``, ``"follow"`` or ``"search"``."""
+        """Report what the gaze is doing: idle, follow or search."""
         return self._gaze.mode
 
     def update(self, dt: float, energy: float) -> AliveOffsets:

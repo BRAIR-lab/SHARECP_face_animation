@@ -1,6 +1,20 @@
+# Copyright 2026 Enrico Donato
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """``RobotEyes`` -- the public façade tying every layer together.
 
-    from robot_eyes import RobotEyes
+    from sharecp_face_animation import RobotEyes
 
     eyes = RobotEyes()             # opens a 1280x720 window
     eyes.set_emotion("happy")
@@ -17,7 +31,7 @@ Or drive it from an existing loop::
 Each frame combines three things, in this order:
 
 1. **emotion transition** -- every numeric parameter interpolates from the
-   previous emotion to the requested one (see :mod:`robot_eyes.interpolation`);
+   previous emotion to the requested one (see :mod:`sharecp_face_animation.interpolation`);
 2. **alive layer** -- idle blink / gaze / breathing offsets on top of it;
 3. **reaction** -- an optional one-shot animation (a wink, a giggle...).
 """
@@ -166,7 +180,7 @@ class RobotEyes:
 
     @property
     def screen(self) -> pygame.Surface | None:
-        """The display surface (draw overlays on top of the eyes here)."""
+        """Return the display surface, to draw overlays on top of the eyes."""
         return self._screen
 
     @property
@@ -219,7 +233,7 @@ class RobotEyes:
 
     @staticmethod
     def _desktop_size() -> tuple[int, int]:
-        """The real desktop resolution, for the native-fullscreen fallback."""
+        """Return the real desktop resolution, for the fullscreen fallback."""
         # Info().current_w reports the *window* once one exists, which would
         # request a bogus video mode; get_desktop_sizes() is the reliable one.
         try:
@@ -279,8 +293,10 @@ class RobotEyes:
 
     # -------------------------------------------------------------------- gaze
     def look_at(self, nx: float, ny: float) -> None:
-        """Look towards a normalised point: ``(0, 0)`` ahead, ``(1, 1)`` bottom
-        right. Values are clamped to ``[-1, 1]``. Feed this from a face tracker.
+        """Look towards a normalised point.
+
+        ``(0, 0)`` is straight ahead and ``(1, 1)`` the bottom right; values are
+        clamped to ``[-1, 1]``. Feed this from a face tracker.
         """
         nx, ny = clamp(nx, -1.0, 1.0), clamp(ny, -1.0, 1.0)
         self._alive.set_gaze_target(nx * self._max_gaze_x, ny * self._max_gaze_y)

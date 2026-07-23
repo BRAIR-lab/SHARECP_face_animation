@@ -1,3 +1,17 @@
+# Copyright 2026 Enrico Donato
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """One-shot reactions: short animations layered over the current emotion.
 
 A reaction is a brief, self-terminating motion -- a wink, a giggle, a puzzled
@@ -65,7 +79,7 @@ def _wink(t: float) -> ReactionOutput:
 
 
 def _blink(t: float) -> ReactionOutput:
-    """A single deliberate blink of both eyes."""
+    """Blink both eyes once, deliberately."""
     v = _half_sine(t)
     return ReactionOutput(blink_left=v, blink_right=v)
 
@@ -105,7 +119,7 @@ def _look_around(t: float) -> ReactionOutput:
 
 
 def _pop(t: float) -> ReactionOutput:
-    """A startled "pop": scale up quickly, then settle back."""
+    """Scale up quickly and settle back: a startled pop."""
     return ReactionOutput(size_scale=1.0 + 0.28 * _half_sine(t))
 
 
@@ -135,7 +149,7 @@ class ReactionPlayer:
 
     @property
     def active(self) -> bool:
-        """``True`` while a reaction is still playing."""
+        """Return ``True`` while a reaction is still playing."""
         return self._reaction is not None
 
     @property

@@ -1,3 +1,17 @@
+# Copyright 2026 Enrico Donato
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Procedural robot "voice" -- sounds tied to the emotions.
 
 No external audio files: every sound is synthesised at start-up into a small
@@ -176,18 +190,19 @@ def _render_voice(segments, sample_rate, volume) -> bytes:
 
 
 def _idle_chirp(segments):
-    """A gentle beep near the emotion's own pitch, for idle moments."""
+    """Build a gentle beep near the emotion's own pitch, for idle moments."""
     f = segments[0][0]
     return [(f, f * 1.03, 0.16, "sine")]
 
 
 def _idle_voice(segments):
-    """A soft closed-mouth hum, for idle moments."""
+    """Build a soft closed-mouth hum, for idle moments."""
     f = segments[0][0]
     return [_v(f, f, 0.18, "m", 0.12)]
 
 
-_PACKS = {
+#: Every sound pack: its per-emotion specs, renderer and idle-variant builder.
+PACKS = {
     "chirp": {"sounds": _CHIRPS, "render": _render_chirp, "idle": _idle_chirp},
     "voice": {"sounds": _VOICE, "render": _render_voice, "idle": _idle_voice},
 }
@@ -202,7 +217,7 @@ class AudioEngine:
         self.enabled = False
         self.muted = False
         self.volume = volume
-        self.pack = pack if pack in _PACKS else "chirp"
+        self.pack = pack if pack in PACKS else "chirp"
         self._sr = sample_rate
         self._rng = random.Random(seed)
         # Built sounds cached per pack: name -> {"chirps": {...}, "idles": {...}}.
@@ -228,7 +243,7 @@ class AudioEngine:
     def _ensure_pack(self, pack: str) -> dict:
         """Synthesise a pack the first time it is used, then cache it."""
         if pack not in self._built:
-            spec = _PACKS[pack]
+            spec = PACKS[pack]
             render = spec["render"]
             idle_of = spec["idle"]
             chirps, idles = {}, {}
@@ -245,20 +260,20 @@ class AudioEngine:
     # -- pack selection ------------------------------------------------------
     def set_pack(self, pack: str) -> None:
         """Switch to sound pack ``"chirp"`` or ``"voice"``."""
-        if pack not in _PACKS or not self.enabled:
+        if pack not in PACKS or not self.enabled:
             return
         self.pack = pack
         self._ensure_pack(pack)   # build (and cache) on first use
 
     def toggle_pack(self) -> str:
         """Cycle to the next pack; returns its name."""
-        order = list(_PACKS)
+        order = list(PACKS)
         nxt = order[(order.index(self.pack) + 1) % len(order)]
         self.set_pack(nxt)
         return self.pack
 
     def _sounds(self):
-        """The built sounds of the active pack (empty if it failed to build)."""
+        """Return the built sounds of the active pack, empty if it failed."""
         return self._built.get(self.pack, {"chirps": {}, "idles": {}})
 
     def _next_idle_delay(self) -> float:

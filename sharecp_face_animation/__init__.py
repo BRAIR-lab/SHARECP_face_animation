@@ -1,6 +1,20 @@
+# Copyright 2026 Enrico Donato
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Procedurally animated, emotionally expressive robot eyes.
 
-    from robot_eyes import RobotEyes
+    from sharecp_face_animation import RobotEyes
 
     eyes = RobotEyes()
     eyes.set_emotion("happy")
@@ -9,15 +23,15 @@
 Layers, all composable and all optional except the first two:
 
 * **emotions** -- named parameter presets, reached by interpolation
-  (:mod:`robot_eyes.emotions`, :mod:`robot_eyes.interpolation`);
+  (:mod:`sharecp_face_animation.emotions`, :mod:`sharecp_face_animation.interpolation`);
 * **alive layer** -- blink, saccades, breathing, always on
-  (:mod:`robot_eyes.aliveness`);
+  (:mod:`sharecp_face_animation.aliveness`);
 * **reactions** -- one-shot animations, ``eyes.play("wink")``
-  (:mod:`robot_eyes.reactions`);
+  (:mod:`sharecp_face_animation.reactions`);
 * **gaze** -- ``eyes.look_at(nx, ny)`` / ``eyes.search()``, optionally driven by
-  a webcam (:mod:`robot_eyes.vision`);
-* **style** -- glow, gradient and catchlights (:mod:`robot_eyes.style`);
-* **audio** -- per-emotion sounds (:mod:`robot_eyes.audio`).
+  a webcam (:mod:`sharecp_face_animation.vision`);
+* **style** -- glow, gradient and catchlights (:mod:`sharecp_face_animation.style`);
+* **audio** -- per-emotion sounds (:mod:`sharecp_face_animation.audio`).
 """
 
 from .audio import AudioEngine
